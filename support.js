@@ -7,7 +7,7 @@ const cancel = document.querySelector('#chat-cancel');
 let watchdog;
 function armTimer() {
   clearTimeout(watchdog);
-  watchdog = setTimeout(fallbackSupport, 90000);
+  watchdog = setTimeout(fallbackSupport, 120000);
 }
 const greeting = '¡Hola! Soy el asistente virtual de SADOCSTYLE. ¿En qué te puedo ayudar?';
 const instructions = 'Eres el asistente de SADOCSTYLE. Conversa en español colombiano, con naturalidad y brevedad. Relaciona cada pregunta con lo que ya explicó el cliente. Si falta un dato para entender «eso» o «cuánto», pregunta cuál. Si te cuentan una falla, ayuda a diagnosticarla con una pregunta concreta. Si quieren atención humana, indica que escriban su petición y pulsen Enviar a soporte. Solo ese botón o Enviar reporte registra solicitudes. Responde solo con la respuesta final. Datos de la tienda: se permiten ropa, velas y otros productos de venta libre; se rechazan artículos prohibidos, ilegales o para mayores de 18 años; publicar y vender es gratis para todos, comisión por venta de $0; el envío se cotiza aparte; caja de 10 velas en la primera compra confirmada; contraentrega pendiente de activación. Para registro: Cuenta de vendedor. No tienes acceso a pedidos, cuentas ni fotos. No afirmes que aprobaste productos, realizaste operaciones o verificaste un pago. Si desconoces algo, explica qué información falta. Ayuda a describir los reportes de publicaciones y explica cómo enviarlos en este chat. Nunca pidas claves, datos bancarios ni documentos.';
@@ -145,19 +145,30 @@ function finish(message) {
   input.focus();
 }
 function quickSupport(question) {
-  const q=question.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  if (/^(hola+|buenas|hey|buenos dias|buenas tardes|buenas noches)[!?.\s]*$/.test(q)) return '¡Hola! ¿Necesitas ayuda con una compra, una publicación o un reporte?';
-  if (/report|denunci|estafa|fraude|falsific/.test(q)) return 'Puedo ayudarte a preparar un reporte. Pulsa Reportar publicación, escribe el nombre del producto y explica qué ocurrió. Solo al pulsar Enviar reporte se registra la solicitud.';
-  if (/humano|asesor|agente|soporte/.test(q)) return 'Para contactar al equipo, escribe tu consulta y pulsa Enviar a soporte. No compartas contraseñas ni datos bancarios.';
-  if (/contraentrega|contra entrega/.test(q)) return 'El pago contraentrega todavía no está habilitado.';
-  if (/envio|entrega/.test(q)) return 'El envío se cotiza por separado. Consulta las condiciones de entrega antes de comprar.';
-  if (/registr|crear cuenta/.test(q)) return 'Entra en Cuenta de vendedor para registrarte o iniciar sesión.';
+  const q=question.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[¡!¿?.,]/g,'').trim().replace(/\bq\b/g,'que');
+  const previous=history.slice(0,-1).filter(m=>m.role==='assistant').at(-1)?.content || greeting;
+  if (/^(hola+|buenas|hey|buenos dias|buenas tardes|buenas noches)$/.test(q)) return '¡Hola! Cuéntame qué necesitas y te ayudo.';
+  if (/^(si|sisas|sixas|sixas|sisa|sip|claro|dale|ok|listo|de una)$/.test(q)) {
+    if (/nombre.*producto|nombre.*prenda/i.test(previous)) return 'Perfecto, ¿cómo se llama el producto?';
+    if (/reporte|reportar/i.test(previous) && !/compra.*publicacion/i.test(previous.normalize('NFD').replace(/[\u0300-\u036f]/g,''))) return 'Cuéntame qué ocurrió con la publicación.';
+    return 'Perfecto, cuéntame qué pasó o qué necesitas consultar.';
+  }
+  if (/publicaci[oó]n|producto|prenda|anuncio/.test(q) && /salio|error|falla|problema|mal|no aparece|no sale|rechaz/.test(q)) return 'Entiendo que tienes un problema con una publicación. ¿Qué ocurrió exactamente? ¿No aparece, tiene datos incorrectos o muestra un error?';
+  if (/^(quiero |necesito |como puedo |como )?(reportar|denunciar)( una? (publicacion|producto|prenda))?$/.test(q)) return 'Claro. ¿Qué publicación quieres reportar y qué ocurrió? Puedes usar el botón Reportar publicación para enviar los detalles al equipo.';
+  if (/^(gracias|muchas gracias|vale gracias)$/.test(q)) return '¡Con gusto! Espero que te haya servido.';
   return null;
 }
 function fallbackSupport() {
   worker?.terminate(); worker=null;
   const question=history.at(-1)?.content || '';
-  const answer=quickSupport(question) || 'La IA no está disponible en este dispositivo por ahora. Puedes escribir tu consulta y pulsar Enviar a soporte, o usar Reportar publicación si hay un problema con un producto.';
+  const q=question.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  let answer=quickSupport(question);
+  if(!answer && /report|denunci|estafa|fraude|falsific/.test(q)) answer='Para ayudarte con ese reporte, dime el nombre del producto y qué sucedió. Puedes enviarlo al equipo con Reportar publicación.';
+  if(!answer && /contraentrega|contra entrega/.test(q)) answer='El pago contraentrega todavía no está habilitado.';
+  if(!answer && /envio|entrega/.test(q)) answer='El envío se cotiza por separado. ¿Quieres consultar el costo o las condiciones de entrega?';
+  if(!answer && /registr|crear cuenta/.test(q)) answer='Puedes registrarte desde Cuenta de vendedor. ¿Te aparece algún error al hacerlo?';
+  if(!answer && /humano|asesor|agente|soporte/.test(q)) answer='Escribe tu consulta y pulsa Enviar a soporte para contactar al equipo.';
+  if(!answer) answer='No pude interpretar bien tu mensaje porque la IA no está disponible en este dispositivo. ¿Puedes explicar qué necesitas con más detalle? También puedes enviarlo al equipo de soporte.';
   history.push({role:'assistant',content:answer}); bubble('assistant',answer); finish('');
 }
 function fail(message) {
@@ -203,7 +214,7 @@ form.addEventListener('submit', async event => {
   statusLine.textContent = worker ? 'Pensando…' : 'Cargando la IA en tu dispositivo…';
   try {
     if (!worker) {
-      worker = new Worker('support-worker.js?v=2', { type: 'module' });
+      worker = new Worker('support-worker.js?v=3', { type: 'module' });
       worker.onerror = fallbackSupport;
       worker.onmessage = ({ data }) => {
         armTimer();
