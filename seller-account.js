@@ -1,6 +1,6 @@
 import { connectClothingReview } from './clothing-review.js?v=perfiles1';
 
-const storeUrl = 'https://sociozxcz-eng.github.io/SADOCSTYLE./';
+const storeUrl = 'https://sadocstyle.pages.dev/';
 
 const login = document.querySelector('#seller-login');
 const signup = document.querySelector('#seller-signup');
@@ -121,6 +121,44 @@ function handle(form, action) {
 
 try {
   const { client } = await import('./shop-client.js');
+  const forgot = document.createElement('button');
+  forgot.type = 'button';
+  forgot.textContent = '¿Olvidaste tu contraseña?';
+  forgot.style.cssText = 'background:transparent;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:12px';
+  login.append(forgot);
+  forgot.onclick = async () => {
+    const email = login.elements.email;
+    if (!email.reportValidity()) return;
+    forgot.disabled = true;
+    try {
+      const { error } = await client.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: storeUrl });
+      if (error) throw error;
+      message.textContent = 'Si la cuenta existe, recibirás un enlace de recuperación. Revisa también correo no deseado.';
+    } catch (error) { message.textContent = authMessage(error); }
+    finally { forgot.disabled = false; }
+  };
+  const recovery = document.createElement('dialog');
+  recovery.style.cssText = 'max-width:90vw;width:400px;border:1px solid #ccc;border-radius:16px;padding:24px';
+  recovery.innerHTML = '<form class="form"><h3>Nueva contraseña</h3><label>Contraseña nueva<input type="password" name="password" autocomplete="new-password" minlength="8" required></label><label>Confirmar contraseña<input type="password" name="confirm" autocomplete="new-password" minlength="8" required></label><p role="status"></p><button class="blackbutton" type="submit">Guardar contraseña</button></form>';
+  document.body.append(recovery);
+  recovery.addEventListener('cancel', e => e.preventDefault());
+  const resetForm = recovery.querySelector('form');
+  resetForm.onsubmit = async e => {
+    e.preventDefault();
+    const status = recovery.querySelector('p');
+    const button = resetForm.querySelector('button');
+    if (resetForm.elements.password.value !== resetForm.elements.confirm.value) { status.textContent = 'Las contraseñas no coinciden.'; return; }
+    button.disabled = true;
+    try {
+      const { error } = await client.auth.updateUser({password: resetForm.elements.password.value});
+      if (error) throw error;
+      resetForm.reset();
+      recovery.close();
+      message.textContent = 'Contraseña actualizada correctamente.';
+      location.hash = 'registro';
+    } catch (error) { status.textContent = authMessage(error); }
+    finally { button.disabled = false; }
+  };
   handle(login, async data => {
     const { error } = await client.auth.signInWithPassword({
       email: data.get('email').trim(),
@@ -180,6 +218,7 @@ try {
       setTimeout(() => refreshClothing(session?.user).catch(console.error), 0);
     }
     renderAccount(session?.user);
+    if (event === 'PASSWORD_RECOVERY' && session) setTimeout(() => { if (!recovery.open) recovery.showModal(); }, 0);
     if (event === 'INITIAL_SESSION') message.textContent = '';
   });
 } catch {
