@@ -7,7 +7,7 @@ const cancel = document.querySelector('#chat-cancel');
 let watchdog;
 function armTimer() {
   clearTimeout(watchdog);
-  watchdog = setTimeout(() => fail('La IA tardó demasiado. Puedes reintentar el mensaje.'), 90000);
+  watchdog = setTimeout(fallbackSupport, 90000);
 }
 const greeting = '¡Hola! Soy el asistente virtual de SADOCSTYLE. ¿En qué te puedo ayudar?';
 const instructions = 'Eres el asistente de SADOCSTYLE. Conversa en español colombiano, con naturalidad y brevedad. Relaciona cada pregunta con lo que ya explicó el cliente. Si falta un dato para entender «eso» o «cuánto», pregunta cuál. Si te cuentan una falla, ayuda a diagnosticarla con una pregunta concreta. Si quieren atención humana, indica que escriban su petición y pulsen Enviar a soporte. Solo ese botón o Enviar reporte registra solicitudes. Responde solo con la respuesta final. Datos de la tienda: se permiten ropa, velas y otros productos de venta libre; se rechazan artículos prohibidos, ilegales o para mayores de 18 años; publicar y vender es gratis para todos, comisión por venta de $0; el envío se cotiza aparte; caja de 10 velas en la primera compra confirmada; contraentrega pendiente de activación. Para registro: Cuenta de vendedor. No tienes acceso a pedidos, cuentas ni fotos. No afirmes que aprobaste productos, realizaste operaciones o verificaste un pago. Si desconoces algo, explica qué información falta. Ayuda a describir los reportes de publicaciones y explica cómo enviarlos en este chat. Nunca pidas claves, datos bancarios ni documentos.';
@@ -112,7 +112,7 @@ reportSend.onclick = async () => {
       state.chat=data; state.collecting=false;
       history.push({role:'user',content:body}); bubble('user',body);
     }
-    closeReport(); bubble('assistant',ack); statusLine.textContent='';
+    closeReport(); history.push({role:'assistant',content:ack}); bubble('assistant',ack); persist(); statusLine.textContent='';
   } catch {reportStatus.textContent='El envío no se pudo confirmar. Conservamos tu reporte para que puedas reintentar.';}
   finally {draft.disabled=false;submit.disabled=false;requestButton.disabled=false;}
 };
@@ -144,6 +144,22 @@ function finish(message) {
   submit.disabled = false;
   input.focus();
 }
+function quickSupport(question) {
+  const q=question.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  if (/^(hola+|buenas|hey|buenos dias|buenas tardes|buenas noches)[!?.\s]*$/.test(q)) return '¡Hola! ¿Necesitas ayuda con una compra, una publicación o un reporte?';
+  if (/report|denunci|estafa|fraude|falsific/.test(q)) return 'Puedo ayudarte a preparar un reporte. Pulsa Reportar publicación, escribe el nombre del producto y explica qué ocurrió. Solo al pulsar Enviar reporte se registra la solicitud.';
+  if (/humano|asesor|agente|soporte/.test(q)) return 'Para contactar al equipo, escribe tu consulta y pulsa Enviar a soporte. No compartas contraseñas ni datos bancarios.';
+  if (/contraentrega|contra entrega/.test(q)) return 'El pago contraentrega todavía no está habilitado.';
+  if (/envio|entrega/.test(q)) return 'El envío se cotiza por separado. Consulta las condiciones de entrega antes de comprar.';
+  if (/registr|crear cuenta/.test(q)) return 'Entra en Cuenta de vendedor para registrarte o iniciar sesión.';
+  return null;
+}
+function fallbackSupport() {
+  worker?.terminate(); worker=null;
+  const question=history.at(-1)?.content || '';
+  const answer=quickSupport(question) || 'La IA no está disponible en este dispositivo por ahora. Puedes escribir tu consulta y pulsar Enviar a soporte, o usar Reportar publicación si hay un problema con un producto.';
+  history.push({role:'assistant',content:answer}); bubble('assistant',answer); finish('');
+}
 function fail(message) {
   worker?.terminate();
   worker = null;
@@ -169,6 +185,8 @@ form.addEventListener('submit', async event => {
   input.value = '';
   bubble('user', question);
   history.push({role:'user',content:question}); persist();
+  const quick=quickSupport(question);
+  if(quick){history.push({role:'assistant',content:quick});bubble('assistant',quick);finish('');return;}
   const priorAnswer = history.at(-2)?.content || '';
   const purchaseFollowup = /^(?:y )?si ya (?:compr[eé]|he comprado)(?: (?:algo|antes|aqu[ií]|en la tienda))*$/iu;
   if (/\bcomisi[oó]n(?:es)?\b/iu.test(question) || /comisi[oó]n/iu.test(priorAnswer) && purchaseFollowup.test(question.replace(/[¡!¿?.,]/g,'').trim())) {
@@ -186,10 +204,10 @@ form.addEventListener('submit', async event => {
   try {
     if (!worker) {
       worker = new Worker('support-worker.js?v=2', { type: 'module' });
-      worker.onerror = fail;
+      worker.onerror = fallbackSupport;
       worker.onmessage = ({ data }) => {
         armTimer();
-        if (data.error) return fail();
+        if (data.error) return fallbackSupport();
         if (data.reply) {
           history.push({ role: 'assistant', content: data.reply });
           bubble('assistant', data.reply);
@@ -208,7 +226,7 @@ form.addEventListener('submit', async event => {
     const product=document.querySelector('#allproducts .product h3')?.textContent;
     const catalog=price && product ? ' En el catálogo: '+product+', '+price+'.' : '';
     worker.postMessage([{role:'system',content:instructions+catalog},...turns]);
-  } catch { fail(); }
+  } catch { fallbackSupport(); }
 });
 
 async function setupInbox() {
