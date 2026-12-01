@@ -168,7 +168,7 @@ function fallbackSupport() {
   if(!answer && /envio|entrega/.test(q)) answer='El envío se cotiza por separado. ¿Quieres consultar el costo o las condiciones de entrega?';
   if(!answer && /registr|crear cuenta/.test(q)) answer='Puedes registrarte desde Cuenta de vendedor. ¿Te aparece algún error al hacerlo?';
   if(!answer && /humano|asesor|agente|soporte/.test(q)) answer='Escribe tu consulta y pulsa Enviar a soporte para contactar al equipo.';
-  if(!answer) answer='No pude interpretar bien tu mensaje porque la IA no está disponible en este dispositivo. ¿Puedes explicar qué necesitas con más detalle? También puedes enviarlo al equipo de soporte.';
+  if(!answer) answer='El asistente no está disponible temporalmente. ¿Puedes explicar qué necesitas con más detalle? También puedes enviarlo al equipo de soporte.';
   history.push({role:'assistant',content:answer}); bubble('assistant',answer); finish('');
 }
 function fail(message) {
@@ -178,7 +178,7 @@ function fail(message) {
     input.value = history.pop().content;
     if (log.lastElementChild?.className === 'chat-user') log.lastElementChild.remove();
   }
-  finish(typeof message === 'string' ? message : 'La IA no pudo iniciar en este dispositivo. Puedes reintentar el envío de tu mensaje.');
+  finish(typeof message === 'string' ? message : 'El asistente no pudo conectarse. Puedes reintentar el envío de tu mensaje.');
 }
 cancel.onclick = () => fail('Mensaje cancelado. Puedes editarlo y volver a enviarlo.');
 bubble('assistant', greeting);
@@ -209,14 +209,20 @@ form.addEventListener('submit', async event => {
       body: JSON.stringify({messages:history.slice(-12)}),
       signal:controller.signal
     });
-    const data = await response.json();
-    if (!response.ok || typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('AI unavailable');
+    const data = await response.json().catch(() => null);
+    if (!response.ok || typeof data?.reply !== 'string' || !data.reply.trim()) {
+      const code = ['AI_BINDING_MISSING','AI_EMPTY_RESPONSE','AI_REQUEST_FAILED'].includes(data?.code) ? data.code : 'HTTP_' + response.status;
+      throw new Error(code);
+    }
     history.push({role:'assistant',content:data.reply});
     bubble('assistant',data.reply);
     finish('');
-  } catch {
+  } catch (error) {
     if (controller.signal.aborted) fail('Mensaje cancelado o tiempo de espera agotado. Puedes reintentar.');
-    else fallbackSupport();
+    else {
+      const code = /^(AI_[A-Z_]+|HTTP_\d+)$/.test(error?.message) ? error.message : 'NETWORK_ERROR';
+      fail('El asistente no pudo conectarse (' + code + '). Puedes reintentar o enviar tu consulta a soporte.');
+    }
   } finally {
     clearTimeout(timer);
     cancel.onclick = () => fail('Mensaje cancelado.');
