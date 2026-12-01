@@ -196,48 +196,31 @@ form.addEventListener('submit', async event => {
   input.value = '';
   bubble('user', question);
   history.push({role:'user',content:question}); persist();
-  const quick=quickSupport(question);
-  if(quick){history.push({role:'assistant',content:quick});bubble('assistant',quick);finish('');return;}
-  const priorAnswer = history.at(-2)?.content || '';
-  const purchaseFollowup = /^(?:y )?si ya (?:compr[eé]|he comprado)(?: (?:algo|antes|aqu[ií]|en la tienda))*$/iu;
-  if (/\bcomisi[oó]n(?:es)?\b/iu.test(question) || /comisi[oó]n/iu.test(priorAnswer) && purchaseFollowup.test(question.replace(/[¡!¿?.,]/g,'').trim())) {
-    const answer='Publicar y vender en SADOCSTYLE es gratis, incluso desde tu primera venta. La comisión es de $0. El envío se cotiza aparte.';
-    history.push({role:'assistant',content:answer}); bubble('assistant',answer); finish(''); return;
-  }
-  if (/^[¡!¿?.,\s]*(?:nada(?: más| gracias)?|por ahora nada|no necesito nada|eso es todo|no gracias)[!¿?.,\s]*$/iu.test(question)) {
-    const answer='Listo. Si después necesitas algo, aquí estoy.';
-    history.push({role:'assistant',content:answer}); bubble('assistant',answer); finish(''); return;
-  }
   submit.disabled = true;
   cancel.hidden = false;
-  armTimer();
-  statusLine.textContent = worker ? 'Pensando…' : 'Cargando la IA en tu dispositivo…';
+  statusLine.textContent = 'Pensando…';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  cancel.onclick = () => controller.abort();
   try {
-    if (!worker) {
-      worker = new Worker('support-worker.js?v=3', { type: 'module' });
-      worker.onerror = fallbackSupport;
-      worker.onmessage = ({ data }) => {
-        armTimer();
-        if (data.error) return fallbackSupport();
-        if (data.reply) {
-          history.push({ role: 'assistant', content: data.reply });
-          bubble('assistant', data.reply);
-          finish('');
-        } else if (data.thinking) statusLine.textContent = 'Escribiendo…';
-        else if (Number.isFinite(data.progress)) statusLine.textContent = data.progress >= 100 ? 'Descarga completa. Preparando la IA en tu dispositivo…' : 'Descargando IA: ' + data.progress + ' %';
-      };
-    }
-    const turns = [];
-    for (const message of history.slice(-14)) {
-      if (!turns.length && message.role !== 'user') continue;
-      if (turns.at(-1)?.role === message.role) turns.at(-1).content += '\n' + message.content;
-      else turns.push({...message});
-    }
-    const price=document.querySelector('#allproducts .product .price')?.textContent;
-    const product=document.querySelector('#allproducts .product h3')?.textContent;
-    const catalog=price && product ? ' En el catálogo: '+product+', '+price+'.' : '';
-    worker.postMessage([{role:'system',content:instructions+catalog},...turns]);
-  } catch { fallbackSupport(); }
+    const response = await fetch('/api/chat', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({messages:history.slice(-12)}),
+      signal:controller.signal
+    });
+    const data = await response.json();
+    if (!response.ok || typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('AI unavailable');
+    history.push({role:'assistant',content:data.reply});
+    bubble('assistant',data.reply);
+    finish('');
+  } catch {
+    if (controller.signal.aborted) fail('Mensaje cancelado o tiempo de espera agotado. Puedes reintentar.');
+    else fallbackSupport();
+  } finally {
+    clearTimeout(timer);
+    cancel.onclick = () => fail('Mensaje cancelado.');
+  }
 });
 
 async function setupInbox() {
