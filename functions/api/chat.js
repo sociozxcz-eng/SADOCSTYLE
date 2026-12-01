@@ -19,16 +19,16 @@ export async function onRequestPost(context) {
       return Response.json({ error: "IA no configurada", code: "AI_BINDING_MISSING" }, { status: 503 });
     }
     const result = await ai.run(
-      "@cf/meta/llama-3.1-8b-instruct",
+      "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
       {
         messages: [
           {
             role: "system",
-            content: "Eres el asistente oficial de SADOCSTYLE. Responde en español de forma natural, inteligente y amable. Comprende el contexto, errores de escritura y expresiones colombianas. Ayuda con compras, ventas, publicaciones y reportes. Evita repetir respuestas. No inventes precios, pedidos ni información. No confirmes acciones que no hayas realizado."
+            content: "Eres el asistente oficial de SADOCSTYLE. Responde en español de forma natural, inteligente y amable. Comprende el contexto, errores de escritura y expresiones colombianas. Ayuda con compras, ventas, publicaciones y reportes. Evita repetir respuestas. No inventes precios, pedidos ni información. No confirmes acciones que no hayas realizado. Datos de SADOCSTYLE: publicar y vender es gratis, sin comisión; envío cotizado aparte; contraentrega pendiente de activación; regalo de caja de 10 velas en primera compra confirmada. Para registrarse, entrar en Cuenta de vendedor. Para reportes, usar Reportar publicación; para atención humana, Enviar a soporte. No tienes acceso a pedidos ni cuentas. No solicites contraseñas ni datos bancarios. Si desconoces un dato, dilo."
           },
           ...history
         ],
-        max_tokens: 350
+        max_tokens: 500
       }
     );
 
