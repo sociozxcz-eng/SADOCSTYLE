@@ -6,12 +6,22 @@ export async function onRequestPost(context) {
       return Response.json({ error: "Mensaje inválido" }, { status: 400 });
     }
 
-    const history = messages.slice(-12)
+    const history = messages.slice(-8)
       .filter(m => ["user", "assistant"].includes(m.role))
       .map(m => ({
         role: m.role,
-        content: String(m.content).slice(0, 2000)
+        content: String(m.content).slice(0, 1500)
       }));
+
+    const last = history.at(-1);
+    const question = last?.role === "user" ? last.content.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[¡!¿?.]/g, "").trim() : "";
+    const faq = [
+      [/^(hola|buenas|buenos dias|buenas tardes|buenas noches)$/, "¡Hola! ¿En qué te puedo ayudar?"],
+      [/^(publicar es gratis|es gratis publicar|cobran comision|cuanto cobran de comision)$/, "Publicar y vender en SADOCSTYLE es gratis, sin comisión por venta."],
+      [/^(hay pago contraentrega|tienen pago contraentrega|aceptan pago contraentrega)$/, "El pago contraentrega todavía está pendiente de activación."]
+    ];
+    const match = faq.find(([pattern]) => pattern.test(question));
+    if (match) return Response.json({ reply: match[1] });
 
     const ai = context.env.IA;
     if (!ai || typeof ai.run !== "function") {
@@ -24,11 +34,11 @@ export async function onRequestPost(context) {
         messages: [
           {
             role: "system",
-            content: "Eres el asistente oficial de SADOCSTYLE. Responde en español de forma natural, inteligente y amable. Comprende el contexto, errores de escritura y expresiones colombianas. Ayuda con compras, ventas, publicaciones y reportes. Evita repetir respuestas. No inventes precios, pedidos ni información. No confirmes acciones que no hayas realizado. Datos de SADOCSTYLE: publicar y vender es gratis, sin comisión; envío cotizado aparte; contraentrega pendiente de activación; regalo de caja de 10 velas en primera compra confirmada. Para registrarse, entrar en Cuenta de vendedor. Para reportes, usar Reportar publicación; para atención humana, Enviar a soporte. No tienes acceso a pedidos ni cuentas. No solicites contraseñas ni datos bancarios. Si desconoces un dato, dilo."
+            content: "Eres el asistente oficial de SADOCSTYLE. Responde en español natural y amable, normalmente en 2 a 4 frases. Evita saludos repetidos y preguntas de cierre innecesarias. Comprende el contexto, errores de escritura y expresiones colombianas. Ayuda con compras, ventas, publicaciones y reportes. Evita repetir respuestas. No inventes precios, pedidos ni información. No confirmes acciones que no hayas realizado. Datos de SADOCSTYLE: publicar y vender es gratis, sin comisión; envío cotizado aparte; contraentrega pendiente de activación; regalo de caja de 10 velas en primera compra confirmada. Para registrarse, entrar en Cuenta de vendedor. Para reportes, usar Reportar publicación; para atención humana, Enviar a soporte. No tienes acceso a pedidos ni cuentas. No solicites contraseñas ni datos bancarios. Si desconoces un dato, dilo."
           },
           ...history
         ],
-        max_tokens: 500
+        max_tokens: 220
       }
     );
 
