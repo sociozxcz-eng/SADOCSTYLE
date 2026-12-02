@@ -27,7 +27,13 @@ function pickupDetails(data) {
   return { pickup_city, pickup_address };
 }
 
+const testGuide = document.createElement('button');
+testGuide.type = 'button';
+testGuide.textContent = 'Generar guía de prueba';
+testGuide.hidden = true;
+signout.before(testGuide);
 function renderAccount(user) {
+  testGuide.hidden = user?.id !== '6b0e789c-4407-435c-8f89-1bd585d1818f';
   guest.hidden = Boolean(user);
   profile.hidden = !user;
   const owner = Boolean(user && user.app_metadata?.sadoc_role === 'owner');
@@ -198,6 +204,22 @@ try {
     return 'Perfil guardado.';
   });
 
+  testGuide.addEventListener('click', async () => {
+    testGuide.disabled = true;
+    message.textContent = 'Generando la guía de prueba…';
+    try {
+      const {data, error} = await client.functions.invoke('enviala-prueba', {body:{}});
+      if (error) {
+        const detail = await error.context?.json?.().catch(() => null);
+        throw new Error(detail?.error || 'No se pudo confirmar la guía. Revisa tu sesión.');
+      }
+      message.textContent = 'Guía de prueba: ' + data.guia;
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      testGuide.disabled = false;
+    }
+  });
   signout.addEventListener('click', async () => {
     signout.disabled = true;
     try {
