@@ -414,7 +414,7 @@ header.ref-header{align-items:center!important}
   }
 }
 </style>
-<script type="module" src="seller-account.js?v=recuperacion1"></script>
+<script type="module" src="seller-account.js?v=correo2"></script>
 <script type="module" src="product-photo.js?v=6"></script>
 <style>
 #homeproducts > .product, :is(#allproducts, #perfil-productos) > .product {
@@ -468,7 +468,7 @@ header.ref-header{align-items:center!important}
 .detail-toolbar details button{position:absolute;right:0;top:100%;white-space:nowrap;background:white;z-index:3}
 </style><style>.seller-link,#perfil-nombre{display:flex;align-items:center;gap:.35em;overflow-wrap:anywhere}.seller-link{margin:.5em 0;color:#342549;font-weight:700;text-decoration:underline}.seller-link .owner-badge,#perfil-nombre .owner-badge{width:18px;height:18px}#perfil-bio{white-space:pre-wrap;overflow-wrap:anywhere}</style><style>#checkout [hidden]{display:none!important}</style><style>
 html:not(.christmas-gift-active) :is(.detail-gift,[data-purchase-gift],.welcome-gift),
-#gift-manager[hidden] { display:none!important }
+#confirm-email-change[hidden], #gift-actions[hidden] { display:none!important }
 </style>
 <script type="module">
 import { client } from './shop-client.js';
@@ -479,14 +479,14 @@ const labels = {published:'Publicado', draft:'Borrador', removed:'Retirado'};
 let revision = 0;
 function display(status) {
   document.documentElement.classList.toggle('christmas-gift-active', status === 'published');
-  notice.textContent = labels[status] || '';
+  notice.textContent = labels[status] || 'Actualmente no hay un regalo publicado.';
   buttons.forEach(button => button.disabled = !status || button.dataset.state === status);
 }
 async function refresh() {
   const request = ++revision;
   const {data:{session}} = await client.auth.getSession();
   if (request !== revision) return;
-  manager.hidden = session?.user.id !== '6b0e789c-4407-435c-8f89-1bd585d1818f';
+  document.querySelector('#gift-actions').hidden = session?.user.id !== '6b0e789c-4407-435c-8f89-1bd585d1818f';
   const {data,error} = await client.from('sadoc_store_gift').select('status').eq('id',true).maybeSingle();
   if (request !== revision) return;
   display(data?.status);
@@ -494,7 +494,7 @@ async function refresh() {
 }
 manager.addEventListener('click', async event => {
   const status = event.target.closest('button')?.dataset.state;
-  if (!labels[status] || manager.hidden) return;
+  if (!labels[status] || document.querySelector('#gift-actions').hidden) return;
   if(status === 'removed' && !confirm('¿Retirar el regalo de la tienda?')) return;
   ++revision;
   buttons.forEach(button => button.disabled = true);
@@ -593,14 +593,22 @@ refresh();
     </form>
   </div>
   <div id="seller-profile" hidden>
-<section id="gift-manager" class="frame" hidden>
+<nav aria-label="Opciones de cuenta"><button type="button" onclick="document.getElementById('gift-manager').scrollIntoView({block:'center'})">🎁 Regalos de la tienda</button> <button type="button" onclick="document.getElementById('change-email-panel').scrollIntoView({block:'center'})">Cambiar correo</button></nav>
+<article id="gift-manager" class="frame">
   <h3>Regalos de la tienda</h3>
   <p>Caja de 10 velas navideñas · Primera compra confirmada</p>
   <p role="status"></p>
-  <button type="button" data-state="published">Publicar regalo</button>
+  <div id="gift-actions" hidden><button type="button" data-state="published" disabled>Publicar regalo</button>
   <button type="button" data-state="draft">Guardar como borrador</button>
   <button type="button" data-state="removed">Retirar regalo</button>
-</section>
+  </div>
+</article>
+    <article id="change-email-panel" class="frame">
+      <h3>Cambiar correo</h3>
+      <form id="request-email-change" class="form"><label>Nuevo correo<input type="email" name="email" autocomplete="email" required></label><button disabled>Solicitar código</button></form>
+      <form id="confirm-email-change" class="form" hidden><label>Correo donde recibiste el código<select name="address"></select></label><label>Código de confirmación<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]+" required></label><button>Confirmar código</button></form>
+      <p id="email-change-status" role="status"></p>
+    </article>
     <section class="seller-welcome" aria-labelledby="seller-welcome-title">
       <h3 id="seller-welcome-title">¡Te damos la bienvenida a SADOCSTYLE!</h3>
       <p>Gracias por acompañarnos desde el lanzamiento y crear tu cuenta.</p>
