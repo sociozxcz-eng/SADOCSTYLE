@@ -127,6 +127,66 @@ function handle(form, action) {
 
 try {
   const { client } = await import('./shop-client.js');
+  const requestEmail = document.querySelector('#request-email-change');
+  const verifyEmail = document.querySelector('#confirm-email-change');
+  const emailStatus = document.querySelector('#email-change-status');
+  let ownerId;
+  function emailView(user, pending = user?.new_email) {
+    if (!requestEmail) return;
+    if (ownerId !== user?.id) {
+      requestEmail.reset();
+      verifyEmail.reset();
+      emailStatus.textContent = '';
+      ownerId = user?.id;
+    }
+    const addresses = verifyEmail.elements.address;
+    const previous = addresses.value;
+    addresses.replaceChildren();
+    verifyEmail.hidden = !pending || !user || user.email === pending;
+    if (!verifyEmail.hidden) {
+      for (const address of [pending, user.email]) addresses.add(new Option(address,address));
+      if ([...addresses.options].some(option => option.value === previous)) addresses.value = previous;
+    }
+  }
+  if (requestEmail) {
+    requestEmail.querySelector('button').disabled = false;
+    requestEmail.onsubmit = async event => {
+      event.preventDefault();
+      const button = requestEmail.querySelector('button');
+      button.disabled = true;
+      try {
+        const next = requestEmail.elements.email.value.trim().toLowerCase();
+        const {data:{user},error:lookup} = await client.auth.getUser();
+        if (lookup || !user) throw new Error('Inicia sesión para cambiar el correo.');
+        if (user.email.toLowerCase() === next) throw new Error('Escribe un correo distinto al actual.');
+        const {data,error} = await client.auth.updateUser({email:next},{emailRedirectTo:storeUrl});
+        if (error) throw error;
+        emailView(data.user,next);
+        emailStatus.textContent = 'Revisa el correo nuevo y el actual. Confirma cada mensaje que recibas con su código o enlace.';
+      } catch(error) { emailStatus.textContent = authMessage(error); }
+      finally { button.disabled = false; }
+    };
+    verifyEmail.onsubmit = async event => {
+      event.preventDefault();
+      const button = verifyEmail.querySelector('button');
+      button.disabled = true;
+      const address = verifyEmail.elements.address.value;
+      try {
+        const {error} = await client.auth.verifyOtp({email:address,token:verifyEmail.elements.code.value.trim(),type:'email_change'});
+        if (error) throw error;
+        verifyEmail.elements.code.value = '';
+        const {data:{user},error:lookup} = await client.auth.getUser();
+        if (lookup || !user) throw new Error('Actualiza la página para comprobar el cambio.');
+        emailView(user);
+        if (!verifyEmail.hidden) {
+          const other = [...verifyEmail.elements.address.options].find(option => option.value !== address);
+          if(other) verifyEmail.elements.address.value = other.value;
+        }
+        emailStatus.textContent = user.new_email ? 'Código confirmado. Revisa el otro correo para terminar.' : 'Correo actualizado a ' + user.email + '.';
+      } catch(error) { emailStatus.textContent = authMessage(error); }
+      finally { button.disabled = false; }
+    };
+  }
   const forgot = document.createElement('button');
   forgot.type = 'button';
   forgot.textContent = '¿Olvidaste tu contraseña?';
@@ -240,6 +300,7 @@ try {
       setTimeout(() => refreshClothing(session?.user).catch(console.error), 0);
     }
     renderAccount(session?.user);
+    emailView(session?.user);
     if (event === 'PASSWORD_RECOVERY' && session) setTimeout(() => { if (!recovery.open) recovery.showModal(); }, 0);
     if (event === 'INITIAL_SESSION') message.textContent = '';
   });
