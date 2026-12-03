@@ -586,7 +586,7 @@ refresh();
       </svg>
     </summary>
     <div class="seller-welcome gift-overlay">
-      <h3>Regalo por la compra</h3>
+      <h3>Regalo con tu primera compra mayor de $30.000</h3>
       <details>
         <summary><span class="gift-samurai" aria-hidden="true"></span><span>VER</span></summary>
         <p><strong>Caja de 10 velas navideñas.</strong> Gratis con tu primera compra confirmada.</p>
@@ -598,7 +598,7 @@ refresh();
 <section id="carrito" class="screen"><h2>Mi carrito 🛒</h2><div id="cartlist"></div><div id="cart-gift" data-purchase-gift hidden></div><div class="summary" id="carttotal"></div><button class="redbutton" type="button" onclick="view('checkout')">🛍️ Comprar</button></section>
 <template id="purchase-gift-template">
   <details class="seller-welcome purchase-gift">
-    <summary>🎁 Regalo con tu primera compra · <span>Ver</span></summary>
+    <summary>🎁 Regalo con tu primera compra mayor de $30.000 · <span>Ver</span></summary>
     <p><strong>Caja de 10 velas navideñas.</strong> Gratis con tu primera compra confirmada.</p>
     <img class="gift-photo" src="assets/velitas-primera-compra.jpg" alt="Caja de 10 velas navideñas de colores" loading="lazy" width="1358" height="1536">
   </details>
@@ -643,6 +643,7 @@ refresh();
   <form id="gift-actions" class="form" hidden>
     <fieldset disabled style="border:0;padding:0;margin:0;min-width:0">
       <legend>Editar regalo</legend>
+      <p>Aplica en la primera compra confirmada cuando el subtotal de productos supera $30.000 COP, sin contar el envío.</p>
       <label>Nombre del regalo<input name="title" maxlength="100" required></label>
       <label>Descripción<textarea name="description" maxlength="500" required></textarea></label>
       <img class="gift-preview" width="90" alt="Foto guardada del regalo">
@@ -665,7 +666,7 @@ refresh();
       <h3 id="seller-welcome-title">¡Te damos la bienvenida a SADOCSTYLE!</h3>
       <p>Gracias por acompañarnos desde el lanzamiento y crear tu cuenta.</p>
       <details class="welcome-gift">
-        <summary>🎁 Regalo con tu primera compra</summary>
+        <summary>🎁 Regalo con tu primera compra mayor de $30.000</summary>
         <p><strong>Caja de 10 velas navideñas.</strong> Gratis con tu primera compra confirmada.</p>
         <img class="gift-photo" src="assets/velitas-primera-compra.jpg" alt="Caja de 10 velas navideñas de colores" loading="lazy" width="1358" height="1536">
         <a class="gift-catalog" href="#productos" onclick="return navigate(event, 'productos')">Ver productos</a>
@@ -920,12 +921,13 @@ function cartItemProduct(x){return approvedProducts.find(p=>p.id===x.id)||all().
 function changeQuantity(id,size,delta){if(delta>0)cart.push({id,size});else{const i=cart.findLastIndex(x=>x.id===id&&x.size===size);if(i>=0)cart.splice(i,1)}saveCart();renderCart()}
 function deleteCartItem(id,size){cart=cart.filter(x=>x.id!==id||x.size!==size);saveCart();renderCart()}
 function renderCart(){
-document.getElementById('cart-gift').hidden = !cart.length;
+const cartGift = document.getElementById('cart-gift');
+cartGift.hidden = true;
 const root=document.getElementById('cartlist');root.replaceChildren();const summary=document.getElementById('carttotal');summary.replaceChildren();
 if(!cart.length){root.innerHTML='<div class="sadoc-cart-empty"><h3>🛒 Tu carrito está vacío</h3><p>Agrega prendas para verlas aquí.</p><button class="blackbutton" onclick="view(\'productos\')">Explorar productos</button></div>';return}
 const selected=new Set(JSON.parse(sessionStorage.getItem('sadoc_cart_unchecked')||'[]'));
 const groups=new Map();cart.forEach(x=>{const key=x.id+'|'+x.size;if(!groups.has(key))groups.set(key,{id:x.id,size:x.size,qty:0});groups.get(key).qty++});
-const refresh=()=>{let qty=0,total=0;groups.forEach((g,key)=>{if(!selected.has(key)){qty+=g.qty;total+=g.qty*cartItemProduct(g).price}});summary.innerHTML='<div>Seleccionados: '+qty+'</div><strong>Subtotal: '+money(total)+'</strong><small>Envío por confirmar · Pagos próximamente</small>';sessionStorage.setItem('sadoc_cart_unchecked',JSON.stringify([...selected]))};
+const refresh=()=>{let qty=0,total=0;groups.forEach((g,key)=>{if(!selected.has(key)){qty+=g.qty;total+=g.qty*cartItemProduct(g).price}});cartGift.hidden = !(total > 30000);summary.innerHTML='<div>Seleccionados: '+qty+'</div><strong>Subtotal: '+money(total)+'</strong><small>Envío por confirmar · Pagos próximamente</small>';sessionStorage.setItem('sadoc_cart_unchecked',JSON.stringify([...selected]))};
 const allLabel=document.createElement('label');allLabel.className='sadoc-cart-all';const allCheck=document.createElement('input');allCheck.type='checkbox';allCheck.checked=[...groups.keys()].every(k=>!selected.has(k));allLabel.append(allCheck,document.createTextNode(' Seleccionar todo'));root.append(allLabel);
 groups.forEach((g,key)=>{const p=cartItemProduct(g);const row=document.createElement('div');row.className='sadoc-cart-item';const check=document.createElement('input');check.type='checkbox';check.checked=!selected.has(key);check.onchange=()=>{if(check.checked)selected.delete(key);else selected.add(key);allCheck.checked=[...groups.keys()].every(k=>!selected.has(k));refresh()};const img=document.createElement('img');img.src=p.image;img.alt=p.name;const info=document.createElement('div');info.className='sadoc-cart-info';const name=document.createElement('strong');name.textContent=p.name;const size=document.createElement('small');size.textContent=g.size==='Única'?'Talla única':'Talla '+g.size;const price=document.createElement('b');price.textContent=money(p.price);const controls=document.createElement('div');controls.className='sadoc-cart-qty';const minus=document.createElement('button');minus.textContent='−';minus.onclick=()=>changeQuantity(g.id,g.size,-1);const count=document.createElement('span');count.textContent=g.qty;const plus=document.createElement('button');plus.textContent='+';plus.onclick=()=>changeQuantity(g.id,g.size,1);const del=document.createElement('button');del.textContent='Eliminar';del.onclick=()=>deleteCartItem(g.id,g.size);controls.append(minus,count,plus,del);info.append(name,size,price,controls);row.append(check,img,info);root.append(row)});
 allCheck.onchange=()=>{groups.forEach((g,k)=>{if(allCheck.checked)selected.delete(k);else selected.add(k)});renderCart()};refresh()
