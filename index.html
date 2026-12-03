@@ -473,35 +473,78 @@ html:not(.christmas-gift-active) :is(.detail-gift,[data-purchase-gift],.welcome-
 <script type="module">
 import { client } from './shop-client.js';
 const manager = document.querySelector('#gift-manager');
+const form = manager.querySelector('form');
 const notice = manager.querySelector('[role=status]');
-const buttons = [...manager.querySelectorAll('button')];
+const controls = manager.querySelector('fieldset');
+const preview = manager.querySelector('.gift-preview');
 const labels = {published:'Publicado', draft:'Borrador', removed:'Retirado'};
-let revision = 0;
-function display(status) {
-  document.documentElement.classList.toggle('christmas-gift-active', status === 'published');
-  notice.textContent = labels[status] || 'Actualmente no hay un regalo publicado.';
-  buttons.forEach(button => button.disabled = !status || button.dataset.state === status);
+let revision = 0, dirty = false, saving = false, current = null;
+function paint(row) {
+  document.documentElement.classList.toggle('christmas-gift-active', row?.status === 'published');
+  manager.querySelector('.gift-name').textContent = row?.title || 'Actualmente no hay un regalo publicado.';
+  if (!row) return;
+  for (const photo of document.querySelectorAll('.gift-photo')) {
+    photo.src = row.photo;
+    photo.alt = row.title;
+    const paragraph = photo.previousElementSibling;
+    if (paragraph?.tagName === 'P') paragraph.textContent = row.title + ' · ' + row.description;
+  }
+  if (!dirty) {
+    form.elements.title.value = row.title;
+    form.elements.description.value = row.description;
+    preview.src = row.photo;
+  }
 }
 async function refresh() {
   const request = ++revision;
   const {data:{session}} = await client.auth.getSession();
   if (request !== revision) return;
-  document.querySelector('#gift-actions').hidden = session?.user.id !== '6b0e789c-4407-435c-8f89-1bd585d1818f';
-  const {data,error} = await client.from('sadoc_store_gift').select('status').eq('id',true).maybeSingle();
+  form.hidden = session?.user.id !== '6b0e789c-4407-435c-8f89-1bd585d1818f';
+  if(form.hidden) { dirty = false; form.reset(); }
+  const {data,error} = await client.from('sadoc_store_gift').select('status,title,description,photo').eq('id',true).maybeSingle();
   if (request !== revision) return;
-  display(data?.status);
-  if(error) notice.textContent = 'No se pudo cargar el regalo. Actualiza la página para reintentar.';
+  controls.disabled = saving || !!error || !data;
+  current = data;
+  paint(data);
+  notice.textContent = error ? 'No se pudo cargar el regalo. Recarga para reintentar.' : labels[data?.status] || '';
 }
-manager.addEventListener('click', async event => {
-  const status = event.target.closest('button')?.dataset.state;
-  if (!labels[status] || document.querySelector('#gift-actions').hidden) return;
+form.addEventListener('input', () => {dirty = true;});
+form.onsubmit = async event => {
+  event.preventDefault();
+  if (form.hidden || !current || saving) return;
+  const status = event.submitter?.value || current.status;
   if(status === 'removed' && !confirm('¿Retirar el regalo de la tienda?')) return;
-  ++revision;
-  buttons.forEach(button => button.disabled = true);
-  const {error} = await client.from('sadoc_store_gift').update({status}).eq('id',true).select('status').single();
-  await refresh();
-  if(error) notice.textContent = 'No se pudo guardar el cambio. Vuelve a intentarlo.';
-});
+  saving = true;
+  controls.disabled = true;
+  try {
+    let photo = current.photo;
+    const file = form.elements.photo.files[0];
+    if(file) {
+      if(file.size > 12*1024*1024) throw Error('Elige una foto de menos de 12 MB.');
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 800 / Math.max(bitmap.width,bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width*scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height*scale));
+      const context = canvas.getContext('2d');
+      context.fillStyle = 'white';
+      context.fillRect(0,0,canvas.width,canvas.height);
+      context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      bitmap.close();
+      photo = canvas.toDataURL('image/jpeg',0.74);
+      if(photo.length >= 700000) throw Error('Elige una imagen más pequeña.');
+    }
+    const changes = {title:form.elements.title.value.trim(),description:form.elements.description.value.trim(),photo,status};
+    if(!changes.title || !changes.description) throw Error('Escribe el nombre y la descripción.');
+    const {error} = await client.from('sadoc_store_gift').update(changes).eq('id',true).select('id').single();
+    if(error) throw Error('No se pudo guardar el regalo. Inténtalo otra vez.');
+    dirty = false;
+    form.elements.photo.value = '';
+    await refresh();
+    notice.textContent = 'Cambios guardados · ' + labels[status];
+  } catch(error) { notice.textContent = error.message; }
+  finally {saving = false; controls.disabled = !current;}
+};
 client.auth.onAuthStateChange(() => { setTimeout(refresh,0); });
 window.addEventListener('pageshow',refresh);
 window.addEventListener('focus',refresh);
@@ -596,12 +639,21 @@ refresh();
 <nav aria-label="Opciones de cuenta"><button type="button" onclick="document.getElementById('gift-manager').scrollIntoView({block:'center'})">🎁 Regalos de la tienda</button> <button type="button" onclick="document.getElementById('change-email-panel').scrollIntoView({block:'center'})">Cambiar correo</button></nav>
 <article id="gift-manager" class="frame">
   <h3>Regalos de la tienda</h3>
-  <p>Caja de 10 velas navideñas · Primera compra confirmada</p>
+  <p class="gift-name"></p>
+  <form id="gift-actions" class="form" hidden>
+    <fieldset disabled style="border:0;padding:0;margin:0;min-width:0">
+      <legend>Editar regalo</legend>
+      <label>Nombre del regalo<input name="title" maxlength="100" required></label>
+      <label>Descripción<textarea name="description" maxlength="500" required></textarea></label>
+      <img class="gift-preview" width="90" alt="Foto guardada del regalo">
+      <label>Cambiar foto<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+      <button type="submit">Guardar cambios</button>
+      <button type="submit" value="draft">Guardar como borrador</button>
+      <button type="submit" value="published">Publicar regalo</button>
+      <button type="submit" value="removed">Retirar regalo</button>
+    </fieldset>
+  </form>
   <p role="status"></p>
-  <div id="gift-actions" hidden><button type="button" data-state="published" disabled>Publicar regalo</button>
-  <button type="button" data-state="draft">Guardar como borrador</button>
-  <button type="button" data-state="removed">Retirar regalo</button>
-  </div>
 </article>
     <article id="change-email-panel" class="frame">
       <h3>Cambiar correo</h3>
